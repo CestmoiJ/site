@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>手写数字生成器 · mini-DDPM</title><link rel="icon" href="data:,"><link rel="stylesheet" href="./style.css"></head>
+<title>手写数字生成器 · mini-DDPM</title><link rel="icon" href="data:,"><link rel="stylesheet" href="./style.css"><link rel="stylesheet" href="./playback.css"></head>
 <body><main><header><span>mini-DDPM</span><span>MNIST · WebGPU</span></header>
 <h1>手写数字生成器</h1>
 <div class="bench"><form id="controls"><fieldset id="inputs"><legend>生成参数</legend>
@@ -8,9 +8,19 @@
 <div class="pair"><div><label for="digit">目标数字</label><select id="digit"></select></div><div><label for="steps">采样步数</label><select id="steps"><option>10</option><option selected>20</option><option>50</option><option>200</option></select></div></div>
 <label for="seed">种子</label><input id="seed" type="number" min="0" max="4294967295" step="1" value="1234" placeholder="留空时随机"><small id="seed-note">相同参数和种子可复现结果。</small>
 <button id="generate">生成数字</button></fieldset></form>
-<section class="output"><div class="resultTitle"><h2>生成结果</h2><span>28 × 28</span></div>
+<section class="output"><div class="resultTitle"><h2 id="result-title">生成结果</h2><span>28 × 28</span></div>
 <div class="screen"><canvas id="result" width="28" height="28" aria-label="当前生成图像"></canvas><span id="empty">点击生成，观察数字成形</span></div>
-<progress id="progress" max="20" value="0" aria-label="采样进度"></progress><p id="status" role="status">准备就绪</p></section>
-</div><section class="process"><h2>去噪过程</h2><div class="frames" id="frames"></div></section>
-<footer><span>模型首次加载 <b id="load">—</b></span><span>本次采样 <b id="time">—</b></span></footer></main>
+<div class="model-row"><span id="model-status" role="status">条件模型未加载</span><span id="load-wait" hidden></span></div>
+<progress id="progress" max="20" value="0" aria-label="采样进度"></progress>
+<p id="status" role="status">等待生成</p></section>
+</div>
+<section class="process"><h2>去噪过程</h2><div class="frames" id="frames"></div>
+<div id="replay-controls" class="replay" hidden>
+  <button id="replay" type="button">回放去噪过程</button>
+  <div class="scrubber"><label for="replay-step">查看步数</label>
+    <input id="replay-step" type="range" min="0" max="20" step="1" value="20">
+    <output id="replay-count" for="replay-step">20 / 20</output>
+  </div>
+</div></section>
+<footer><span>首次模型加载（下载 + 会话初始化） <b id="load">—</b></span><span>本次采样 <b id="time">—</b></span></footer></main>
 <script type="module" src="./app.mjs"></script></body></html>

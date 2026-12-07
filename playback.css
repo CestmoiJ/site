@@ -1,0 +1,91 @@
+.model-row {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  align-items: baseline;
+  color: #36574d;
+  margin-top: 12px;
+  font-size: 14px;
+}
+
+#model-status {
+  font-weight: 600;
+}
+
+#load-wait, #replay-count, #status {
+  font-variant-numeric: tabular-nums;
+}
+
+.output progress {
+  margin-top: 6px;
+}
+
+.frames {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.frames figure canvas {
+  flex: 0 0 auto;
+}
+
+.replay {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  margin-top: 10px;
+}
+
+.replay[hidden] {
+  display: none;
+}
+
+.replay button {
+  width: auto;
+  margin: 0;
+  background: #e7ede6;
+  color: #155646;
+}
+
+.replay button:hover {
+  background: #d8e6dd;
+}
+
+.scrubber {
+  display: flex;
+  flex: 1 1 260px;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.scrubber label {
+  margin: 0;
+  flex: 0 0 auto;
+}
+
+.scrubber input {
+  min-width: 0;
+  padding: 0;
+  height: 36px;
+  accent-color: #22745b;
+}
+
+#replay-count {
+  flex: 0 0 9ch;
+  text-align: right;
+  color: #36574d;
+  font-size: 13px;
+}
+
+footer {
+  flex-wrap: wrap;
+  gap: 8px 26px;
+}
+
+@media (max-width: 650px) {
+  .frames {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

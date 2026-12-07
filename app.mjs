@@ -5,9 +5,12 @@ const sessions = new Map();
 const fixture = new URLSearchParams(location.search).has("fixture");
 let runtime;
 let busy = false;
+let trajectory = [];
+let liveFrame = 0;
+let replayFrame = 0;
 for (let i = 0; i < 10; i++) $("digit").add(new Option(i, i, false, i === 7));
 
-const frames = ["初始噪声", "完成一半", "最终结果"].map(title => {
+const frames = ["初始噪声", "噪声减弱", "接近完成", "最终结果"].map(title => {
   const box = document.createElement("figure");
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = 28;
@@ -24,18 +27,104 @@ function syncControls() {
   $("seed").disabled = fixture;
 }
 syncControls();
-$("mode").addEventListener("change", syncControls);
+$("mode").addEventListener("change", () => {
+  syncControls();
+  const mode = $("mode").value;
+  const model = sessions.get(mode);
+  $("model-status").textContent = model ? modelLabel(mode) + "已就绪" : modelLabel(mode) + "未加载";
+  $("load").textContent = model ? formatMs(model.loadMs) : "—";
+});
 if (fixture) $("seed-note").textContent = "对齐测试使用 Python 共享的初始噪声。";
 
-function paint(canvas, values) {
+function toGrayscale(values) {
+  return Uint8ClampedArray.from(values, value => Math.round((value + 1) * 127.5));
+}
+
+function paint(canvas, grays, next = grays, mix = 0) {
   const ctx = canvas.getContext("2d");
   const img = ctx.createImageData(28, 28);
-  values.forEach((value, i) => {
-    const gray = Math.round((value + 1) * 127.5);
-    img.data.set([gray, gray, gray, 255], 4 * i);
+  grays.forEach((value, i) => {
+    const offset = 4 * i;
+    const gray = value + (next[i] - value) * mix;
+    img.data[offset] = img.data[offset + 1] = img.data[offset + 2] = gray;
+    img.data[offset + 3] = 255;
   });
   ctx.putImageData(img, 0, 0);
 }
+
+function snapshotSteps(schedule) {
+  return [0, ...[0.65, 0.20].map(limit =>
+    schedule.findIndex(step => step.sqrt_one_minus_bar_s <= limit) + 1), schedule.length];
+}
+
+function paintSnapshot(slot, step) {
+  paint(frames[slot].canvas, trajectory[step]);
+  frames[slot].count.textContent = "第 " + step + " 步";
+}
+
+function paintLive(step, total) {
+  paint($("result"), trajectory[step]);
+  $("progress").value = step;
+  $("status").textContent = step === total ? "生成完成 · " + total + " / " + total + " 步"
+    : "正在生成 " + step + " / " + total + " 步";
+}
+
+function showReplay(position) {
+  const total = trajectory.length - 1;
+  const step = Math.floor(position);
+  paint($("result"), trajectory[step], trajectory[Math.min(step + 1, total)], position - step);
+  $("replay-step").value = step;
+  $("replay-count").textContent = step + " / " + total;
+  $("result-title").textContent = "回放预览";
+}
+
+function stopReplay(restoreFinal = false) {
+  cancelAnimationFrame(replayFrame);
+  replayFrame = 0;
+  $("replay").textContent = "回放去噪过程";
+  if (restoreFinal) {
+    showReplay(trajectory.length - 1);
+    $("result-title").textContent = "生成结果";
+  }
+}
+
+$("replay").addEventListener("click", () => {
+  if (replayFrame) {
+    stopReplay(true);
+    return;
+  }
+  const total = trajectory.length - 1;
+  const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const duration = 2500;
+  const midpoint = 0.35;
+  let start;
+  showReplay(0);
+  $("replay").textContent = "停止回放";
+  function tick(now) {
+    start ??= now;
+    const fraction = (now - start) / duration;
+    if (fraction >= 1) {
+      stopReplay(true);
+      return;
+    }
+    const pathFraction = fraction < midpoint ? 0.5 * fraction / midpoint
+      : 0.5 + 0.5 * (fraction - midpoint) / (1 - midpoint);
+    const position = pathFraction * total;
+    showReplay(reduceMotion ? Math.floor(position) : position);
+    replayFrame = requestAnimationFrame(tick);
+  }
+  replayFrame = requestAnimationFrame(tick);
+});
+$("replay-step").addEventListener("input", event => {
+  stopReplay();
+  const step = event.target.valueAsNumber;
+  showReplay(step);
+  if (step === trajectory.length - 1) $("result-title").textContent = "生成结果";
+});
+
+const modelLabel = mode => mode === "conditional" ? "条件模型" : "无条件模型";
+const formatMs = ms => ms.toFixed(1) + " ms";
+
 async function read(path) {
   try {
     const res = await fetch(path);
@@ -43,11 +132,13 @@ async function read(path) {
     return res;
   } catch (err) { throw new Error("无法读取 " + path + "，请核对部署路径并重试。" + err.message); }
 }
-async function initialize() {
+async function initialize(setStage) {
+  setStage("检查 WebGPU");
   if (!isSecureContext) throw new Error("请通过 HTTPS 或 localhost 打开网页。");
   if (!navigator.gpu) throw new Error("浏览器未提供 WebGPU API，请使用支持 WebGPU 的浏览器并检查硬件加速。");
-  const adapter = await navigator.gpu.requestAdapter();
+  const adapter = await navigator.gpu.requestAdapter().catch(() => null);
   if (!adapter) throw new Error("无法取得 WebGPU 适配器，请检查硬件加速和显卡驱动。");
+  setStage("加载运行库");
   const ort = await import("./ort/ort.webgpu.min.mjs").catch(err => {
     throw new Error("无法加载 ./ort/ort.webgpu.min.mjs，请核对 ort 目录。" + err.message);
   });
@@ -58,11 +149,28 @@ async function initialize() {
   return {ort, manifest};
 }
 async function getModel(mode) {
-  runtime ??= await initialize();
-  if (!sessions.has(mode)) {
+  const modelStatus = $("model-status");
+  const name = modelLabel(mode);
+  if (sessions.has(mode)) {
+    modelStatus.textContent = name + "已就绪 · 复用";
+    return sessions.get(mode);
+  }
+  const waiting = $("load-wait");
+  const waitStart = performance.now();
+  const updateWait = () => {
+    waiting.textContent = "已等待 " + ((performance.now() - waitStart) / 1000).toFixed(1) + " 秒";
+  };
+  const setStage = stage => { modelStatus.textContent = stage; };
+  updateWait();
+  waiting.hidden = false;
+  const waitTimer = setInterval(updateWait, 100);
+  try {
+    runtime ??= await initialize(setStage);
+    setStage("下载" + name);
     const start = performance.now();
     const path = "./assets/" + runtime.manifest.models[mode].onnx;
     const data = await (await read(path)).arrayBuffer();
+    setStage("初始化推理会话");
     let session;
     try { session = await runtime.ort.InferenceSession.create(data, {executionProviders:["webgpu"]}); }
     catch (err) { throw new Error("模型初始化失败，请检查 " + path + "、ort/ 配套文件及显卡驱动。" + err.message); }
@@ -72,13 +180,22 @@ async function getModel(mode) {
       try { return await forward(...args); }
       catch (err) {
         sessions.delete(mode);
+        modelStatus.textContent = name + "推理失败";
         await session.release().catch(() => {});
         throw new Error("U-Net 推理失败，请重试；若设备已断开，请刷新网页并检查显卡驱动。" + err.message);
       }
     };
-    sessions.set(mode, {predict, loadMs});
+    const model = {predict, loadMs};
+    sessions.set(mode, model);
+    modelStatus.textContent = name + "已就绪";
+    return model;
+  } catch (err) {
+    modelStatus.textContent = name + "加载失败";
+    throw err;
+  } finally {
+    clearInterval(waitTimer);
+    waiting.hidden = true;
   }
-  return sessions.get(mode);
 }
 async function initialNoise() {
   if (fixture) {
@@ -100,10 +217,15 @@ $("controls").addEventListener("submit", async event => {
   const mode = $("mode").value;
   const steps = Number($("steps").value);
   const target = mode === "conditional" ? Number($("digit").value) : null;
+  stopReplay();
+  trajectory = [];
+  $("replay-controls").hidden = true;
+  $("result-title").textContent = "生成结果";
   $("progress").max = steps;
   $("progress").value = 0;
   $("load").textContent = $("time").textContent = "—";
   $("status").className = "";
+  $("status").textContent = "等待模型就绪";
   $("empty").hidden = false;
   $("empty").textContent = "准备中";
   $("result").getContext("2d").clearRect(0,0,28,28);
@@ -112,33 +234,45 @@ $("controls").addEventListener("submit", async event => {
     frame.count.textContent = "待生成";
   }
   try {
-    $("status").textContent = sessions.has(mode) ? "模型已就绪" : "正在加载" + (target === null ? "无条件" : "条件") + "模型";
     const {predict,loadMs} = await getModel(mode);
-    $("load").textContent = loadMs.toFixed(1) + " ms";
+    $("load").textContent = formatMs(loadMs);
     const noise = await initialNoise();
+    const schedule = runtime.manifest.schedules[steps];
+    const checkpoints = snapshotSteps(schedule);
     $("empty").hidden = true;
-    paint(frames[0].canvas,noise);
-    frames[0].count.textContent = "第 0 步";
-    paint($("result"),noise);
-    let lastPaint = 0;
+    trajectory.push(toGrayscale(noise));
+    paintSnapshot(0, 0);
+    paintLive(0, steps);
     const start = performance.now();
-    await sampleDDIM({noise, schedule:runtime.manifest.schedules[steps], target,
+    await sampleDDIM({noise, schedule, target,
       scale:runtime.manifest.guidance_scale, predict, onStep(index, x) {
-        $("status").textContent = "正在生成 " + index + "/" + steps;
-        $("progress").value = index;
-        const now = performance.now();
-        if (now - lastPaint > 75 || index === steps) { paint($("result"),x); lastPaint = now; }
-        if (index === steps/2 || index === steps) {
-          const frame = frames[index === steps ? 2 : 1];
-          paint(frame.canvas,x);
-          frame.count.textContent = "第 " + index + " 步";
+        trajectory.push(toGrayscale(x));
+        const slot = checkpoints.indexOf(index);
+        if (slot > 0) paintSnapshot(slot, index);
+        if (!liveFrame && index < steps) {
+          liveFrame = requestAnimationFrame(() => {
+            liveFrame = 0;
+            paintLive(trajectory.length - 1, steps);
+          });
         }
       }});
-    $("time").textContent = (performance.now()-start).toFixed(1) + " ms";
-    $("status").textContent = "生成完成";
+    cancelAnimationFrame(liveFrame);
+    liveFrame = 0;
+    paintLive(steps, steps);
+    $("time").textContent = formatMs(performance.now() - start);
+    $("replay-step").max = steps;
+    $("replay-step").value = steps;
+    $("replay-count").textContent = steps + " / " + steps;
+    $("replay-controls").hidden = false;
   } catch (err) {
     $("empty").hidden = true;
     $("status").className = "error";
     $("status").textContent = "生成失败 · " + err.message;
-  } finally { busy = false; $("inputs").disabled = false; syncControls(); }
+  } finally {
+    cancelAnimationFrame(liveFrame);
+    liveFrame = 0;
+    busy = false;
+    $("inputs").disabled = false;
+    syncControls();
+  }
 });
