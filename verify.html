@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MNIST DDIM 浏览器验证</title>
+<link rel="icon" href="data:,">
+<style>
+  body { font: 16px system-ui, sans-serif; max-width: 64rem; margin: 2rem auto; padding: 0 1rem; }
+  canvas, figure img { width: 112px; height: 112px; image-rendering: pixelated; }
+  section { display: flex; flex-wrap: wrap; gap: 1.25rem; } figure { margin: .5rem 0; }
+  pre { overflow: auto; white-space: pre-wrap; }
+</style>
+<h1>MNIST DDIM 浏览器验证</h1>
+<p id="status" role="status">正在检查推理环境。</p>
+<section id="images" aria-label="Python 与浏览器结果"></section>
+<details><summary>测试数据</summary><pre id="record"></pre></details>
+<script type="module" src="./probe.mjs"></script>
+</html>
