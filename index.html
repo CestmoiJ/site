@@ -14,12 +14,28 @@
 <body>
 <main>
   <header>
-    <span class="brand"><span class="logo"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m13 2-9 12h7l-1 8 10-13h-7l1-7Z"/></svg></span>mini-DDPM</span>
-    <span class="tech">MNIST · WebGPU</span>
+    <span class="brand">
+      <span class="logo" aria-hidden="true">
+        <svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor">
+          <g opacity=".25">
+            <circle cx="2.5" cy="7.5" r="1.45"/><circle cx="7.5" cy="7.5" r="1.45"/><circle cx="12.5" cy="7.5" r="1.45"/>
+            <circle cx="2.5" cy="12.5" r="1.45"/><circle cx="7.5" cy="12.5" r="1.45"/><circle cx="17.5" cy="12.5" r="1.45"/>
+            <circle cx="2.5" cy="17.5" r="1.45"/><circle cx="7.5" cy="17.5" r="1.45"/><circle cx="17.5" cy="17.5" r="1.45"/>
+          </g>
+          <g>
+            <circle cx="2.5" cy="2.5" r="1.65"/><circle cx="7.5" cy="2.5" r="1.65"/><circle cx="12.5" cy="2.5" r="1.65"/><circle cx="17.5" cy="2.5" r="1.65"/>
+            <circle cx="17.5" cy="7.5" r="1.65"/>
+            <circle cx="12.5" cy="12.5" r="1.65"/>
+            <circle cx="12.5" cy="17.5" r="1.65"/>
+          </g>
+        </svg>
+      </span>
+      mini-DDPM
+    </span>
   </header>
   <div class="hero">
     <h1>手写<mark>数字</mark>生成器</h1>
-    <p>从随机噪声开始，在浏览器里逐步生成一张手写数字。</p>
+    <p><strong>浏览器中的 DDPM：从纯噪声到手写数字</strong></p>
   </div>
   <div class="bench">
     <form class="card" id="controls">
@@ -47,7 +63,7 @@
         <div class="field">
           <label for="seed">种子</label>
           <input id="seed" type="number" min="0" max="4294967295" step="1" value="1234" placeholder="留空时随机" aria-describedby="seed-note">
-          <small id="seed-note">相同参数和种子可复现结果。留空则随机生成。</small>
+          <small id="seed-note">相同参数和种子可复现结果（留空则随机生成）</small>
         </div>
         <button id="generate" type="submit">生成数字<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-7-7 7 7-7 7"/></svg></button>
       </fieldset>
@@ -74,8 +90,8 @@
     </div>
   </section>
   <footer aria-label="性能数据">
-    <div class="metric">首次模型加载（下载 + 会话初始化）<b class="readout" id="load">—</b></div>
-    <div class="metric">本次采样<b class="readout" id="time">—</b></div>
+    <div class="metric">首次模型加载耗时<b class="readout" id="load">—</b></div>
+    <div class="metric">本次生成耗时<b class="readout" id="time">—</b></div>
   </footer>
 </main>
 <script>
