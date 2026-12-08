@@ -1,91 +1,39 @@
-.model-row {
-  display: flex;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 0 12px;
-  align-items: baseline;
-  color: #36574d;
-  margin-top: 12px;
-  font-size: 14px;
+.process { margin-top: 16px; }
+.replay-hint, .scrubber label { color: var(--ink-muted); font-size: 13px; }
+.process:has(.replay:not([hidden])) .replay-hint { display: none; }
+.frames { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 8px; margin-top: 16px; }
+.frames figure { display: flex; align-items: center; gap: 12px; padding: 12px; border: 1px solid transparent; border-radius: var(--radius-md); background: var(--surface-sunken); }
+.process:has(.replay:not([hidden])) figure:last-child { background: var(--surface); border-color: var(--border-strong); box-shadow: var(--shadow-card); }
+.frames canvas { width: 56px; height: 56px; flex: none; background: var(--surface-dark); border-radius: 6px; }
+figcaption { font-size: 14px; font-weight: 600; }
+figcaption span { display: block; color: var(--ink-muted); font-size: 12px; font-weight: 400; }
+.replay, .scrubber { display: flex; align-items: center; gap: 16px; }
+.replay { margin-top: 16px; }
+#replay { border: 1px solid var(--control-edge); background: var(--surface); padding: 0 18px; font-size: 14px; }
+#replay::before { content: ''; border-block: 5px solid transparent; border-left: 8px solid currentColor; }
+#replay[data-playing]::before { width: 9px; height: 9px; background: currentColor; border: 0; }
+#replay:active { background: var(--surface-sunken); }
+.scrubber { flex: 1; min-width: 0; }
+.scrubber label { flex: none; }
+#replay-count { min-width: 9ch; text-align: right; font-size: 13px; }
+#replay-step { --played: 100%; --track: linear-gradient(to right,var(--accent) var(--played),var(--surface-sunken) var(--played));
+  flex: 1; min-width: 40px; height: 40px; margin: 0; padding: 0; appearance: none; background: transparent; cursor: pointer; }
+#replay-step::-webkit-slider-runnable-track { height: 8px; border-radius: var(--radius-pill); background: var(--track); }
+#replay-step::-moz-range-track { height: 8px; border-radius: var(--radius-pill); background: var(--track); }
+#replay-step::-webkit-slider-thumb { appearance: none; width: 20px; height: 20px; margin-top: -6px; border: 1px solid var(--control-edge); border-radius: 50%; background: var(--surface); box-shadow: var(--shadow-card); }
+#replay-step::-moz-range-thumb { width: 18px; height: 18px; border: 1px solid var(--control-edge); border-radius: 50%; background: var(--surface); box-shadow: var(--shadow-card); }
+@media (hover:hover) { #replay:hover { background: var(--surface-sunken); } }
+@media (prefers-reduced-motion:no-preference) {
+  #replay-step:active::-webkit-slider-thumb { transform: scale(1.1); }
+  #replay-step:active::-moz-range-thumb { transform: scale(1.1); }
+  .readout.measured { animation: reading-in 200ms var(--ease); }
+  @keyframes reading-in { from { opacity: .25; transform: translateY(2px); } }
 }
-
-#model-status {
-  font-weight: 600;
-}
-
-#load-wait, #replay-count, #status {
-  font-variant-numeric: tabular-nums;
-}
-
-.output progress {
-  margin-top: 6px;
-}
-
-.frames {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-}
-
-.frames figure canvas {
-  flex: 0 0 auto;
-}
-
-.replay {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 10px 16px;
-  margin-top: 10px;
-}
-
-.replay[hidden] {
-  display: none;
-}
-
-.replay button {
-  width: auto;
-  margin: 0;
-  background: #e7ede6;
-  color: #155646;
-}
-
-.replay button:hover {
-  background: #d8e6dd;
-}
-
-.scrubber {
-  display: flex;
-  flex: 1 1 260px;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-}
-
-.scrubber label {
-  margin: 0;
-  flex: 0 0 auto;
-}
-
-.scrubber input {
-  min-width: 0;
-  padding: 0;
-  height: 36px;
-  accent-color: #22745b;
-}
-
-#replay-count {
-  flex: 0 0 9ch;
-  text-align: right;
-  color: #36574d;
-  font-size: 13px;
-}
-
-footer {
-  flex-wrap: wrap;
-  gap: 8px 26px;
-}
-
-@media (max-width: 650px) {
-  .frames {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
+@media (max-width:900px) { .frames { grid-template-columns: repeat(2,minmax(0,1fr)); } }
+@media (max-width:600px) {
+  .frames figure { gap: 8px; flex-direction: column; align-items: flex-start; }
+  .replay { align-items: stretch; flex-direction: column; gap: 8px; }
+  .scrubber { gap: 8px; }
+  footer { display: grid; gap: 6px; }
+  .metric { justify-content: space-between; }
 }

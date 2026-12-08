@@ -10,6 +10,41 @@ let liveFrame = 0;
 let replayFrame = 0;
 for (let i = 0; i < 10; i++) $("digit").add(new Option(i, i, false, i === 7));
 
+// Keep the selects as the sampling form's value source.
+for (const id of ["mode", "digit", "steps"]) {
+  const select = $(id);
+  const group = $(id + "-choices");
+  for (const option of select.options) {
+    const label = document.createElement("label");
+    label.className = "choice";
+    const radio = document.createElement("input");
+    radio.type = "radio";
+    radio.name = id + "-choice";
+    radio.value = option.value;
+    radio.checked = option.selected;
+    radio.addEventListener("change", () => {
+      select.value = radio.value;
+      select.dispatchEvent(new Event("change", {bubbles: true}));
+    });
+    label.append(radio, option.text);
+    group.append(label);
+  }
+  select.addEventListener("change", () => {
+    for (const radio of group.querySelectorAll("input")) radio.checked = radio.value === select.value;
+  });
+  select.hidden = true;
+}
+
+function setModelStatus(text, ready = false) {
+  $("model-status").textContent = text;
+  $("model-status").toggleAttribute("data-ready", ready);
+}
+
+function setReading(id, value) {
+  $(id).textContent = value;
+  $(id).classList.toggle("measured", value !== "—");
+}
+
 const frames = ["初始噪声", "噪声减弱", "接近完成", "最终结果"].map(title => {
   const box = document.createElement("figure");
   const canvas = document.createElement("canvas");
@@ -17,6 +52,7 @@ const frames = ["初始噪声", "噪声减弱", "接近完成", "最终结果"].
   canvas.setAttribute("aria-label", title);
   const label = document.createElement("figcaption");
   const count = document.createElement("span");
+  count.textContent = "待生成";
   label.append(title, count);
   box.append(canvas, label);
   $("frames").append(box);
@@ -24,6 +60,7 @@ const frames = ["初始噪声", "噪声减弱", "接近完成", "最终结果"].
 });
 function syncControls() {
   $("digit").disabled = $("mode").value === "unconditional";
+  $("digit-field").disabled = $("digit").disabled;
   $("seed").disabled = fixture;
 }
 syncControls();
@@ -31,8 +68,8 @@ $("mode").addEventListener("change", () => {
   syncControls();
   const mode = $("mode").value;
   const model = sessions.get(mode);
-  $("model-status").textContent = model ? modelLabel(mode) + "已就绪" : modelLabel(mode) + "未加载";
-  $("load").textContent = model ? formatMs(model.loadMs) : "—";
+  setModelStatus(modelLabel(mode) + (model ? "已就绪" : "未加载"), Boolean(model));
+  setReading("load", model ? formatMs(model.loadMs) : "—");
 });
 if (fixture) $("seed-note").textContent = "对齐测试使用 Python 共享的初始噪声。";
 
@@ -74,6 +111,7 @@ function showReplay(position) {
   const step = Math.floor(position);
   paint($("result"), trajectory[step], trajectory[Math.min(step + 1, total)], position - step);
   $("replay-step").value = step;
+  $("replay-step").style.setProperty("--played", (100 * position / total) + "%");
   $("replay-count").textContent = step + " / " + total;
   $("result-title").textContent = "回放预览";
 }
@@ -82,6 +120,7 @@ function stopReplay(restoreFinal = false) {
   cancelAnimationFrame(replayFrame);
   replayFrame = 0;
   $("replay").textContent = "回放去噪过程";
+  $("replay").removeAttribute("data-playing");
   if (restoreFinal) {
     showReplay(trajectory.length - 1);
     $("result-title").textContent = "生成结果";
@@ -100,6 +139,7 @@ $("replay").addEventListener("click", () => {
   let start;
   showReplay(0);
   $("replay").textContent = "停止回放";
+  $("replay").setAttribute("data-playing", "");
   function tick(now) {
     start ??= now;
     const fraction = (now - start) / duration;
@@ -149,10 +189,9 @@ async function initialize(setStage) {
   return {ort, manifest};
 }
 async function getModel(mode) {
-  const modelStatus = $("model-status");
   const name = modelLabel(mode);
   if (sessions.has(mode)) {
-    modelStatus.textContent = name + "已就绪 · 复用";
+    setModelStatus(name + "已就绪 · 复用", true);
     return sessions.get(mode);
   }
   const waiting = $("load-wait");
@@ -160,7 +199,7 @@ async function getModel(mode) {
   const updateWait = () => {
     waiting.textContent = "已等待 " + ((performance.now() - waitStart) / 1000).toFixed(1) + " 秒";
   };
-  const setStage = stage => { modelStatus.textContent = stage; };
+  const setStage = stage => setModelStatus(stage);
   updateWait();
   waiting.hidden = false;
   const waitTimer = setInterval(updateWait, 100);
@@ -180,17 +219,17 @@ async function getModel(mode) {
       try { return await forward(...args); }
       catch (err) {
         sessions.delete(mode);
-        modelStatus.textContent = name + "推理失败";
+        setModelStatus(name + "推理失败");
         await session.release().catch(() => {});
         throw new Error("U-Net 推理失败，请重试；若设备已断开，请刷新网页并检查显卡驱动。" + err.message);
       }
     };
     const model = {predict, loadMs};
     sessions.set(mode, model);
-    modelStatus.textContent = name + "已就绪";
+    setModelStatus(name + "已就绪", true);
     return model;
   } catch (err) {
-    modelStatus.textContent = name + "加载失败";
+    setModelStatus(name + "加载失败");
     throw err;
   } finally {
     clearInterval(waitTimer);
@@ -223,7 +262,8 @@ $("controls").addEventListener("submit", async event => {
   $("result-title").textContent = "生成结果";
   $("progress").max = steps;
   $("progress").value = 0;
-  $("load").textContent = $("time").textContent = "—";
+  setReading("load", "—");
+  setReading("time", "—");
   $("status").className = "";
   $("status").textContent = "等待模型就绪";
   $("empty").hidden = false;
@@ -235,7 +275,7 @@ $("controls").addEventListener("submit", async event => {
   }
   try {
     const {predict,loadMs} = await getModel(mode);
-    $("load").textContent = formatMs(loadMs);
+    setReading("load", formatMs(loadMs));
     const noise = await initialNoise();
     const schedule = runtime.manifest.schedules[steps];
     const checkpoints = snapshotSteps(schedule);
@@ -259,9 +299,10 @@ $("controls").addEventListener("submit", async event => {
     cancelAnimationFrame(liveFrame);
     liveFrame = 0;
     paintLive(steps, steps);
-    $("time").textContent = formatMs(performance.now() - start);
+    setReading("time", formatMs(performance.now() - start));
     $("replay-step").max = steps;
     $("replay-step").value = steps;
+    $("replay-step").style.setProperty("--played", "100%");
     $("replay-count").textContent = steps + " / " + steps;
     $("replay-controls").hidden = false;
   } catch (err) {
